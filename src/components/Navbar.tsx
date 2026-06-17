@@ -249,7 +249,7 @@ export default function Navbar() {
                     <li>
                       <button
                         onClick={() => {
-                          navigate(`/user/${currentUser?.id}`);
+                          navigate(`/profile/${currentUser?.id}`);
                           setShowUserMenu(false);
                         }}
                         className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-slate-300 hover:bg-bg-hover hover:text-white transition-colors"

@@ -83,3 +83,86 @@ export function getMonday(d = new Date()): Date {
   monday.setHours(0, 0, 0, 0);
   return monday;
 }
+
+export function getPositiveRateLevel(rate: number): {
+  level: 'excellent' | 'good' | 'normal' | 'warn' | 'danger';
+  label: string;
+  icon: string;
+  textClass: string;
+  bgClass: string;
+  borderClass: string;
+} {
+  if (rate >= 95) {
+    return {
+      level: 'excellent',
+      label: '优选候选人',
+      icon: '🌟',
+      textClass: 'text-emerald-300',
+      bgClass: 'bg-emerald-500/15',
+      borderClass: 'border-emerald-400/40',
+    };
+  }
+  if (rate >= 90) {
+    return {
+      level: 'good',
+      label: '高好评率',
+      icon: '✨',
+      textClass: 'text-emerald-300',
+      bgClass: 'bg-emerald-500/10',
+      borderClass: 'border-emerald-400/30',
+    };
+  }
+  if (rate >= 75) {
+    return {
+      level: 'normal',
+      label: '好评良好',
+      icon: '👍',
+      textClass: 'text-sky-300',
+      bgClass: 'bg-sky-500/10',
+      borderClass: 'border-sky-400/30',
+    };
+  }
+  if (rate >= 50) {
+    return {
+      level: 'warn',
+      label: '好评一般',
+      icon: '⚠️',
+      textClass: 'text-amber-300',
+      bgClass: 'bg-amber-500/10',
+      borderClass: 'border-amber-400/30',
+    };
+  }
+  return {
+    level: 'danger',
+    label: '好评率较低',
+    icon: '❌',
+    textClass: 'text-red-300',
+    bgClass: 'bg-red-500/10',
+    borderClass: 'border-red-400/30',
+  };
+}
+
+export function getApplicantRateHint(rate: number): { type: 'success' | 'info' | 'warn' | 'danger'; message: string } {
+  if (rate >= 90) {
+    return {
+      type: 'success',
+      message: `🌟 你的好评率 ${rate}% 处于优秀水平，申请通过率会明显更高！`,
+    };
+  }
+  if (rate >= 75) {
+    return {
+      type: 'info',
+      message: `👍 你的好评率 ${rate}% 表现良好，真诚的自我介绍会更有竞争力。`,
+    };
+  }
+  if (rate >= 50) {
+    return {
+      type: 'warn',
+      message: `⚠️ 你的好评率 ${rate}% 还有提升空间，建议认真填写自我介绍，突出你的优势。`,
+    };
+  }
+  return {
+    type: 'danger',
+    message: `❌ 你的好评率 ${rate}% 偏低，通过审核的难度较大。请务必真诚介绍自己的能力和可投入时间，用诚意打动发布者。`,
+  };
+}

@@ -9,7 +9,7 @@ import StarRating from '@/components/StarRating';
 import ProgressRing from '@/components/ProgressRing';
 import Modal from '@/components/Modal';
 import EmptyState from '@/components/EmptyState';
-import { daysUntil, relativeTime, formatDate, calcMatchScore, cn } from '@/lib/utils';
+import { daysUntil, relativeTime, formatDate, calcMatchScore, cn, getPositiveRateLevel, getApplicantRateHint } from '@/lib/utils';
 import { useAppStore } from '@/store/useAppStore';
 import { SCENE_META } from '../../shared/types';
 import type { RecruitPost, User, Application } from '../../shared/types';
@@ -496,6 +496,30 @@ export default function PostDetailPage() {
               </div>
             </div>
           )}
+
+          {currentUser && (
+            <div
+              className={cn(
+                'rounded-xl p-4 border text-sm',
+                getApplicantRateHint(currentUser.positiveRate).type === 'success' && 'bg-emerald-500/10 border-emerald-400/30',
+                getApplicantRateHint(currentUser.positiveRate).type === 'info' && 'bg-sky-500/10 border-sky-400/30',
+                getApplicantRateHint(currentUser.positiveRate).type === 'warn' && 'bg-amber-500/10 border-amber-400/30',
+                getApplicantRateHint(currentUser.positiveRate).type === 'danger' && 'bg-red-500/10 border-red-400/30'
+              )}
+            >
+              <p
+                className={cn(
+                  'font-medium leading-relaxed',
+                  getApplicantRateHint(currentUser.positiveRate).type === 'success' && 'text-emerald-300',
+                  getApplicantRateHint(currentUser.positiveRate).type === 'info' && 'text-sky-300',
+                  getApplicantRateHint(currentUser.positiveRate).type === 'warn' && 'text-amber-300',
+                  getApplicantRateHint(currentUser.positiveRate).type === 'danger' && 'text-red-300'
+                )}
+              >
+                {getApplicantRateHint(currentUser.positiveRate).message}
+              </p>
+            </div>
+          )}
         </div>
       </Modal>
     </div>
@@ -515,6 +539,7 @@ function ApplicationCard({ application, currentUserSkills, onAccept, onReject }:
 
   const isPending = application.status === 'pending';
   const matchScore = applicant ? calcMatchScore(applicant.skills, currentUserSkills) : 0;
+  const rateLevel = applicant ? getPositiveRateLevel(applicant.positiveRate) : null;
 
   if (!applicant) return null;
 
@@ -522,7 +547,9 @@ function ApplicationCard({ application, currentUserSkills, onAccept, onReject }:
     <div className={cn(
       'card p-4 border transition-all',
       !isPending && application.status === 'accepted' && 'border-emerald-400/30 bg-emerald-500/[0.02]',
-      !isPending && application.status === 'rejected' && 'border-red-400/20 bg-red-500/[0.02] opacity-70'
+      !isPending && application.status === 'rejected' && 'border-red-400/20 bg-red-500/[0.02] opacity-70',
+      isPending && rateLevel?.level === 'excellent' && 'border-emerald-400/40 bg-emerald-500/[0.02] shadow-[0_0_20px_rgba(16,185,129,0.15)]',
+      isPending && rateLevel?.level === 'danger' && 'border-red-400/30 bg-red-500/[0.02]'
     )}>
       <div className="flex gap-4">
         <div className="shrink-0">
@@ -545,14 +572,25 @@ function ApplicationCard({ application, currentUserSkills, onAccept, onReject }:
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-500/10 text-brand-300 text-xs">
                 匹配度 {matchScore}%
               </span>
-              <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                好评率 {applicant.positiveRate}%
-              </span>
+              {rateLevel && (
+                <span className={cn(
+                  'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border',
+                  rateLevel.bgClass,
+                  rateLevel.borderClass,
+                  rateLevel.textClass,
+                  rateLevel.level === 'excellent' && 'shadow-glowSoft'
+                )}>
+                  {rateLevel.icon} {rateLevel.label} {applicant.positiveRate}%
+                </span>
+              )}
             </div>
 
             {isPending && (
               <div className="flex gap-2 shrink-0">
-                <button onClick={onAccept} className="btn-success text-xs px-3 py-1.5">
+                <button onClick={onAccept} className={cn(
+                  'btn-success text-xs px-3 py-1.5',
+                  rateLevel?.level === 'excellent' && 'shadow-[0_0_15px_rgba(16,185,129,0.4)]'
+                )}>
                   <Check size={14} />
                   接受
                 </button>
@@ -563,6 +601,21 @@ function ApplicationCard({ application, currentUserSkills, onAccept, onReject }:
               </div>
             )}
           </div>
+
+          {isPending && rateLevel && (rateLevel.level === 'excellent' || rateLevel.level === 'danger') && (
+            <div className={cn(
+              'mt-3 rounded-lg p-3 text-xs leading-relaxed',
+              rateLevel.level === 'excellent' && 'bg-emerald-500/10 text-emerald-300 border border-emerald-400/20',
+              rateLevel.level === 'danger' && 'bg-red-500/10 text-red-300 border border-red-400/20'
+            )}>
+              {rateLevel.level === 'excellent' && (
+                <p>💡 <strong>系统建议：</strong>该用户好评率达 {applicant.positiveRate}%，历史评价优秀，是优先考虑的人选。</p>
+              )}
+              {rateLevel.level === 'danger' && (
+                <p>⚠️ <strong>请注意：</strong>该用户好评率仅 {applicant.positiveRate}%，历史评价较差，建议谨慎评估后再决定。</p>
+              )}
+            </div>
+          )}
 
           <p className="mt-3 text-sm text-slate-300 leading-relaxed whitespace-pre-line">
             {application.introduction}
@@ -581,9 +634,18 @@ function ApplicationCard({ application, currentUserSkills, onAccept, onReject }:
             </div>
           )}
 
-          <p className="mt-3 text-xs text-slate-500">
-            申请于 {formatDate(application.appliedAt)}
-          </p>
+          <div className="flex items-center justify-between mt-3">
+            <p className="text-xs text-slate-500">
+              申请于 {formatDate(application.appliedAt)}
+            </p>
+            <Link
+              to={`/profile/${applicant.id}`}
+              className="text-xs text-brand-400 hover:text-brand-300 transition-colors"
+              onClick={(e) => e.stopPropagation()}
+            >
+              查看完整资料 →
+            </Link>
+          </div>
         </div>
       </div>
     </div>
