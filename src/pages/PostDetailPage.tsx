@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { MapPin, Calendar, Users, Check, X, ArrowRight, MessageSquare } from 'lucide-react';
+import { MapPin, Calendar, Users, Check, X, ArrowRight, MessageSquare, UserPlus, Share2, Copy, CheckCircle2 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import SceneBadge from '@/components/SceneBadge';
 import SkillTag from '@/components/SkillTag';
@@ -9,7 +9,7 @@ import StarRating from '@/components/StarRating';
 import ProgressRing from '@/components/ProgressRing';
 import Modal from '@/components/Modal';
 import EmptyState from '@/components/EmptyState';
-import { daysUntil, relativeTime, formatDate, calcMatchScore, cn, getPositiveRateLevel, getApplicantRateHint } from '@/lib/utils';
+import { daysUntil, relativeTime, formatDate, calcMatchScore, cn, getPositiveRateLevel, getApplicantRateHint, sceneColor } from '@/lib/utils';
 import { useAppStore } from '@/store/useAppStore';
 import { SCENE_META } from '../../shared/types';
 import type { RecruitPost, User, Application } from '../../shared/types';
@@ -37,6 +37,8 @@ export default function PostDetailPage() {
   const [showApplyModal, setShowApplyModal] = useState(false);
   const [applyIntro, setApplyIntro] = useState('');
   const [showTeamHint, setShowTeamHint] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [invitedIds, setInvitedIds] = useState<string[]>([]);
 
   const post = useMemo(() => (id ? posts.find((p) => p.id === id) : undefined), [posts, id]);
   const author = useMemo(() => (post ? users.find((u) => u.id === post.authorId) : undefined), [users, post]);
@@ -51,6 +53,52 @@ export default function PostDetailPage() {
   }, [applications, post]);
   const pendingApplications = useMemo(() => postApplications.filter((a) => a.status === 'pending'), [postApplications]);
   const acceptedApplications = useMemo(() => postApplications.filter((a) => a.status === 'accepted'), [postApplications]);
+
+  const recommendedUsers = useMemo(() => {
+    if (!post || !currentUser) return [];
+    const appliedUserIds = postApplications.map((a) => a.applicantId);
+    const existingMemberIds = [post.authorId, ...acceptedApplications.map((a) => a.applicantId)];
+    const excludedIds = [...appliedUserIds, ...existingMemberIds];
+
+    return users
+      .filter((u) => !excludedIds.includes(u.id) && u.id !== currentUser.id)
+      .map((u) => ({
+        user: u,
+        matchScore: calcMatchScore(u.skills, post.skillsRequired),
+        compositeScore: calcMatchScore(u.skills, post.skillsRequired) * 0.6 + u.positiveRate * 0.4,
+      }))
+      .filter((item) => item.matchScore >= 30 || item.user.positiveRate >= 80)
+      .sort((a, b) => b.compositeScore - a.compositeScore)
+      .slice(0, 4);
+  }, [users, post, postApplications, acceptedApplications, currentUser]);
+
+  function generateRecommendReason(targetUser: typeof recommendedUsers[0]) {
+    const skillMatch = targetUser.matchScore;
+    const rate = targetUser.user.positiveRate;
+    const skillText = skillMatch >= 60
+      ? `技能匹配度高达 ${skillMatch}%，能快速上手`
+      : `技能匹配度 ${skillMatch}%，有相关经验`;
+    const rateText = rate >= 90
+      ? `，好评率 ${rate}%，队友评价优秀`
+      : rate >= 70
+      ? `，好评率 ${rate}%，口碑良好`
+      : '';
+    return `推荐${targetUser.user.nickname} 可能是个不错的队友：${skillText}${rateText}，可以考虑邀请他/她申请我们的「${post?.title}」项目！`;
+  }
+
+  function handleCopyReason(item: typeof recommendedUsers[0]) {
+    const reason = generateRecommendReason(item);
+    navigator.clipboard?.writeText(reason);
+    setCopiedId(item.user.id);
+    setTimeout(() => setCopiedId(null), 2000);
+  }
+
+  function handleInvite(item: typeof recommendedUsers[0]) {
+    setInvitedIds(prev => [...prev, item.user.id]);
+    setTimeout(() => {
+      setInvitedIds(prev => prev.filter(id => id !== item.user.id));
+    }, 3000);
+  }
 
   const myApplication = useMemo(() => {
     if (!post) return undefined;
@@ -96,10 +144,24 @@ export default function PostDetailPage() {
 
   const handleReview = (appId: string, accept: boolean) => {
     const hadTeamBefore = !!team;
+    const currentAcceptedCount = acceptedApplications.length;
     reviewApplication(appId, accept);
-    if (accept && !hadTeamBefore) {
-      setShowTeamHint(true);
-      setTimeout(() => setShowTeamHint(false), 4000);
+    if (accept) {
+      if (!hadTeamBefore && currentAcceptedCount === 0) {
+        setTimeout(() => {
+          const newTeam = createTeamFromPost(post.id);
+          if (newTeam) {
+            setShowTeamHint(true);
+            setTimeout(() => {
+              setShowTeamHint(false);
+              navigate(`/team/${newTeam.id}`);
+            }, 2500);
+          }
+        }, 500);
+      } else if (hadTeamBefore) {
+        setShowTeamHint(true);
+        setTimeout(() => setShowTeamHint(false), 2500);
+      }
     }
   };
 
@@ -251,7 +313,7 @@ export default function PostDetailPage() {
                   )}
                 </div>
 
-                {applications.length === 0 ? (
+                {postApplications.length === 0 ? (
                   <EmptyState
                     icon="📭"
                     title="暂无申请"
@@ -259,11 +321,11 @@ export default function PostDetailPage() {
                   />
                 ) : (
                   <div className="space-y-4">
-                    {applications.map((app) => (
+                    {postApplications.map((app) => (
                       <ApplicationCard
                         key={app.id}
                         application={app}
-                        currentUserSkills={currentUser?.skills ?? []}
+                        postSkills={post.skillsRequired}
                         onAccept={() => handleReview(app.id, true)}
                         onReject={() => handleReview(app.id, false)}
                       />
@@ -276,6 +338,109 @@ export default function PostDetailPage() {
 
           {/* 右栏 30% */}
           <div className="lg:col-span-3 space-y-6">
+            {/* 朋友推荐 */}
+            {recommendedUsers.length > 0 && (
+              <div className="card p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-display text-lg font-bold text-white flex items-center gap-2">
+                    <Share2 size={18} className="text-brand-400" />
+                    👥 推荐队友
+                  </h3>
+                  <span className="text-[11px] text-slate-500">基于技能匹配</span>
+                </div>
+
+                <div className="space-y-3">
+                  {recommendedUsers.map((item) => {
+                    const rateLevel = getPositiveRateLevel(item.user.positiveRate);
+                    const isInvited = invitedIds.includes(item.user.id);
+                    const isCopied = copiedId === item.user.id;
+
+                    return (
+                      <div
+                        key={item.user.id}
+                        className="rounded-xl p-3 border border-bg-border bg-bg-card/40 hover:border-brand-400/40 transition-all"
+                      >
+                        <div className="flex items-start gap-3">
+                          <UserAvatar userId={item.user.id} size="sm" showRating />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-medium text-white truncate">{item.user.nickname}</span>
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-brand-500/10 text-brand-400 text-[10px] font-medium">
+                                匹配 {item.matchScore}%
+                              </span>
+                              <span className={cn(
+                                'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border',
+                                rateLevel.bgClass,
+                                rateLevel.borderClass,
+                                rateLevel.textClass
+                              )}>
+                                {rateLevel.icon} {item.user.positiveRate}%
+                              </span>
+                            </div>
+
+                            {item.user.skills.length > 0 && (
+                              <div className="flex flex-wrap gap-1 mt-2">
+                                {item.user.skills.slice(0, 3).map((skill) => (
+                                  <SkillTag
+                                    key={skill}
+                                    name={skill}
+                                    matched={post?.skillsRequired.includes(skill)}
+                                    size="sm"
+                                  />
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="flex items-center gap-1.5 mt-3">
+                              <button
+                                onClick={() => handleInvite(item)}
+                                disabled={isInvited}
+                                className={cn(
+                                  'flex-1 flex items-center justify-center gap-1 h-7 rounded-lg text-xs font-medium transition-all',
+                                  isInvited
+                                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
+                                    : 'bg-brand-500/10 text-brand-300 border border-brand-400/30 hover:bg-brand-500/15'
+                                )}
+                              >
+                                {isInvited ? (
+                                  <><CheckCircle2 size={12} /> 已邀请</>
+                                ) : (
+                                  <><UserPlus size={12} /> 一键邀请</>
+                                )}
+                              </button>
+                              <button
+                                onClick={() => handleCopyReason(item)}
+                                className={cn(
+                                  'h-7 px-2.5 rounded-lg text-xs font-medium border border-bg-border transition-all flex items-center gap-1',
+                                  isCopied
+                                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-400/30'
+                                    : 'text-slate-400 hover:text-slate-200 hover:border-slate-500'
+                                )}
+                                title="复制推荐理由"
+                              >
+                                {isCopied ? <CheckCircle2 size={12} /> : <Copy size={12} />}
+                                {isCopied ? '已复制' : ''}
+                              </button>
+                              <button
+                                onClick={() => navigate(`/profile/${item.user.id}`)}
+                                className="h-7 px-2.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 border border-bg-border hover:border-slate-500 transition-all"
+                              >
+                                资料
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <p className="text-[11px] text-slate-500 mt-4 leading-relaxed">
+                  💡 点击「一键邀请」可发送邀请通知，「复制」可复制推荐理由发送给朋友
+                </p>
+              </div>
+            )}
+
             <div className="card p-6">
               {isAuthor ? (
                 team ? (
@@ -528,17 +693,17 @@ export default function PostDetailPage() {
 
 interface ApplicationCardProps {
   application: Application;
-  currentUserSkills: string[];
+  postSkills: string[];
   onAccept: () => void;
   onReject: () => void;
 }
 
-function ApplicationCard({ application, currentUserSkills, onAccept, onReject }: ApplicationCardProps) {
+function ApplicationCard({ application, postSkills, onAccept, onReject }: ApplicationCardProps) {
   const users = useAppStore((s) => s.users);
   const applicant = useMemo(() => users.find((u) => u.id === application.applicantId), [users, application.applicantId]);
 
   const isPending = application.status === 'pending';
-  const matchScore = applicant ? calcMatchScore(applicant.skills, currentUserSkills) : 0;
+  const matchScore = applicant ? calcMatchScore(applicant.skills, postSkills) : 0;
   const rateLevel = applicant ? getPositiveRateLevel(applicant.positiveRate) : null;
 
   if (!applicant) return null;
@@ -627,7 +792,7 @@ function ApplicationCard({ application, currentUserSkills, onAccept, onReject }:
                 <SkillTag
                   key={skill}
                   name={skill}
-                  matched={currentUserSkills.includes(skill)}
+                  matched={postSkills.includes(skill)}
                   size="sm"
                 />
               ))}

@@ -55,11 +55,21 @@ export interface Application {
   reviewedAt?: string;
 }
 
+export interface TeamMemberSource {
+  userId: string;
+  fromApplication?: string;
+  role?: string;
+  joinedAt: string;
+}
+
 export interface Team {
   id: string;
   postId: string;
   name: string;
+  goal: string;
+  skillsRequired: string[];
   memberIds: string[];
+  memberSources: TeamMemberSource[];
   leaderId: string;
   status: 'forming' | 'active' | 'completed';
   createdAt: string;

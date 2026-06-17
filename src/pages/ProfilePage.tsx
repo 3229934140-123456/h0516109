@@ -10,6 +10,13 @@ import {
   User as UserIcon,
   FileText,
   Send,
+  ChevronDown,
+  ChevronUp,
+  ShieldCheck,
+  Star,
+  ThumbsUp,
+  Target,
+  AlertTriangle,
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import SceneBadge from '../components/SceneBadge';
@@ -20,7 +27,7 @@ import ProgressRing from '../components/ProgressRing';
 import EmptyState from '../components/EmptyState';
 import PostCard from '../components/PostCard';
 import { useAppStore } from '../store/useAppStore';
-import { cn, formatDate, relativeTime } from '../lib/utils';
+import { cn, formatDate, relativeTime, getPositiveRateLevel } from '../lib/utils';
 import { SCENE_META, REVIEW_TAGS, type ProjectHistory } from '../../shared/types';
 
 const CITY_GRADIENTS: Record<string, string> = {
@@ -59,6 +66,7 @@ export default function ProfilePage() {
   const profileId = id || currentUserId;
   const user = useMemo(() => users.find((u) => u.id === profileId), [users, profileId]);
   const [activeTab, setActiveTab] = useState<TabKey>('history');
+  const [showCreditDetails, setShowCreditDetails] = useState(false);
 
   if (!user) {
     return (
@@ -87,6 +95,14 @@ export default function ProfilePage() {
       .filter((r) => r.toUserId === user.id)
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [reviews, user.id]);
+
+  const rateLevel = user ? getPositiveRateLevel(user.positiveRate) : null;
+  const recentReviews = useMemo(() => userReviews.slice(0, 3), [userReviews]);
+  const positiveCount = useMemo(
+    () => userReviews.filter((r) => r.rating >= 4).length,
+    [userReviews]
+  );
+  const isOwnProfile = currentUserId === profileId;
   const history = useMemo(() => {
     const myTeams = teams.filter((t) => t.memberIds.includes(user.id));
     const historyItems: ProjectHistory[] = [];
@@ -208,6 +224,179 @@ export default function ProfilePage() {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* 可信度详情展开区 */}
+        <div className="card mt-5 overflow-hidden">
+          <button
+            onClick={() => setShowCreditDetails(!showCreditDetails)}
+            className="w-full px-6 py-4 flex items-center justify-between hover:bg-bg-hover/30 transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div className={cn(
+                'w-9 h-9 rounded-lg flex items-center justify-center',
+                rateLevel?.bgClass || 'bg-slate-500/10'
+              )}>
+                <ShieldCheck size={18} className={rateLevel?.textClass || 'text-slate-400'} />
+              </div>
+              <div className="text-left">
+                <h3 className="font-semibold text-white flex items-center gap-2">
+                  🛡️ 可信度详情
+                  {rateLevel && (
+                    <span className={cn(
+                      'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border',
+                      rateLevel.bgClass,
+                      rateLevel.borderClass,
+                      rateLevel.textClass
+                    )}>
+                      {rateLevel.icon} {rateLevel.label}
+                    </span>
+                  )}
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  好评率、评分、项目履历和近期评价综合展示
+                </p>
+              </div>
+            </div>
+            {showCreditDetails ? <ChevronUp size={18} className="text-slate-400" /> : <ChevronDown size={18} className="text-slate-400" />}
+          </button>
+
+          {showCreditDetails && (
+            <div className="px-6 pb-6 animate-fade-in">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {/* 好评率分析 */}
+                <div className={cn('rounded-xl p-5 border', rateLevel?.bgClass, rateLevel?.borderClass)}>
+                  <div className="flex items-center gap-2 mb-4">
+                    <ThumbsUp size={16} className={rateLevel?.textClass || 'text-slate-400'} />
+                    <h4 className="font-semibold text-white">好评率分析</h4>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-400">总评价数</span>
+                      <span className="font-semibold text-white">{user.ratingCount} 人</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-400">好评数（≥4星）</span>
+                      <span className="font-semibold text-emerald-400">{positiveCount} 人</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-400">需改进评价（{'<'}4星）</span>
+                      <span className="font-semibold text-amber-400">{user.ratingCount - positiveCount} 人</span>
+                    </div>
+                    <div className="h-2 bg-bg rounded-full overflow-hidden mt-2">
+                      <div
+                        className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all duration-500"
+                        style={{ width: `${user.positiveRate}%` }}
+                      />
+                    </div>
+                    <p className="text-xs text-slate-500 mt-2">
+                      {isOwnProfile
+                        ? `你的好评率超过了 ${Math.max(0, user.positiveRate - 50)}% 的用户，请继续保持！`
+                        : `该用户好评率 ${user.positiveRate}%，${user.positiveRate >= 80 ? '历史评价优秀，值得信赖' : user.positiveRate >= 60 ? '评价尚可，建议进一步了解' : '评价一般，建议谨慎合作'}`}
+                    </p>
+                  </div>
+                </div>
+
+                {/* 项目履历 */}
+                <div className="rounded-xl p-5 border border-bg-border bg-bg-card/50">
+                  <div className="flex items-center gap-2 mb-4">
+                    <Target size={16} className="text-brand-400" />
+                    <h4 className="font-semibold text-white">项目履历</h4>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-400">总参与项目</span>
+                      <span className="font-semibold text-white">{user.totalProjects} 个</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-400">已完成项目</span>
+                      <span className="font-semibold text-emerald-400">{user.completedProjects} 个</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-slate-400">进行中项目</span>
+                      <span className="font-semibold text-sky-400">{user.totalProjects - user.completedProjects} 个</span>
+                    </div>
+                    <div className="h-2 bg-bg rounded-full overflow-hidden mt-2">
+                      <div
+                        className="h-full bg-gradient-to-r from-brand-500 to-brand-400 transition-all duration-500"
+                        style={{ width: `${user.totalProjects ? (user.completedProjects / user.totalProjects) * 100 : 0}%` }}
+                      />
+                    </div>
+                    <p className="text-xs text-slate-500 mt-2">
+                      项目完成率 {user.totalProjects ? Math.round((user.completedProjects / user.totalProjects) * 100) : 0}%
+                      {user.completedProjects >= 5 && ' · 经验丰富的活跃用户'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* 近期评价 */}
+              {recentReviews.length > 0 && (
+                <div className="mt-5">
+                  <div className="flex items-center gap-2 mb-4">
+                    <Star size={16} className="text-amber-400" />
+                    <h4 className="font-semibold text-white">最近收到的评价</h4>
+                  </div>
+                  <div className="space-y-3">
+                    {recentReviews.map((review) => {
+                      const fromUser = users.find((u) => u.id === review.fromUserId);
+                      const team = teams.find((t) => t.id === review.teamId);
+                      const post = team ? posts.find((p) => p.id === team.postId) : null;
+                      return (
+                        <div key={review.id} className="rounded-xl p-4 border border-bg-border bg-bg-card/30">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <UserAvatar userId={review.fromUserId} size="xs" />
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium text-white truncate">{fromUser?.nickname || '匿名'}</p>
+                                <p className="text-[11px] text-slate-500">
+                                  {post ? `在「${post.title.slice(0, 15)}」项目中` : '项目评价'} · {relativeTime(review.createdAt)}
+                                </p>
+                              </div>
+                            </div>
+                            <StarRating rating={review.rating} size="sm" />
+                          </div>
+                          {review.tags.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 mt-3">
+                              {review.tags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="inline-flex items-center px-2 py-0.5 rounded-full bg-bg-hover/80 text-[11px] text-slate-300"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {review.comment && (
+                            <p className="text-sm text-slate-300 mt-3 leading-relaxed">"{review.comment}"</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {userReviews.length === 0 && (
+                <div className="mt-5 rounded-xl p-6 border border-bg-border bg-bg-card/30 text-center">
+                  {isOwnProfile ? (
+                    <>
+                      <AlertTriangle size={24} className="text-amber-400 mx-auto mb-2" />
+                      <p className="text-sm text-slate-300">你还没有收到任何评价</p>
+                      <p className="text-xs text-slate-500 mt-1">完成项目并获得队友评价后，这里会显示你的信用记录</p>
+                    </>
+                  ) : (
+                    <>
+                      <AlertTriangle size={24} className="text-amber-400 mx-auto mb-2" />
+                      <p className="text-sm text-slate-300">该用户暂无评价记录</p>
+                      <p className="text-xs text-slate-500 mt-1">可以通过查看其项目履历进一步了解</p>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Tab 区 */}

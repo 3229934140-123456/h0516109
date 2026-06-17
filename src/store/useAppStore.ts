@@ -236,25 +236,51 @@ export const useAppStore = create<AppState>()(
         if (accept) {
           let team = get().teams.find((t) => t.postId === post.id);
           if (!team) {
-            const acceptedMemberIds = newApps
-              .filter((a) => a.postId === post.id && a.status === 'accepted')
-              .map((a) => a.applicantId);
+            const now = new Date().toISOString();
+            const allAccepted = newApps.filter(
+              (a) => a.postId === post.id && a.status === 'accepted'
+            );
+            const memberSources: Team['memberSources'] = [
+              { userId: post.authorId, role: '队长 / 发起人', joinedAt: now },
+              ...allAccepted.map(a => ({
+                userId: a.applicantId,
+                fromApplication: a.id,
+                role: '队员',
+                joinedAt: a.reviewedAt || now
+              })),
+            ];
             team = {
               id: uid('t'),
               postId: post.id,
               name: `${post.title.slice(0, 12)}小队`,
-              memberIds: [post.authorId, ...acceptedMemberIds, app.applicantId].filter(
+              goal: post.description.slice(0, 200),
+              skillsRequired: post.skillsRequired,
+              memberIds: [post.authorId, ...allAccepted.map(a => a.applicantId)].filter(
                 (v, i, a) => a.indexOf(v) === i
               ),
+              memberSources,
               leaderId: post.authorId,
               status: 'active',
-              createdAt: new Date().toISOString(),
+              createdAt: now,
             };
             newTeams = [team, ...newTeams];
           } else if (!team.memberIds.includes(app.applicantId)) {
-            newTeams = newTeams.map((t) =>
-              t.id === team!.id ? { ...t, memberIds: [...t.memberIds, app.applicantId] } : t
-            );
+            newTeams = newTeams.map((t) => {
+              if (t.id !== team!.id) return t;
+              return {
+                ...t,
+                memberIds: [...t.memberIds, app.applicantId],
+                memberSources: [
+                  ...t.memberSources,
+                  {
+                    userId: app.applicantId,
+                    fromApplication: app.id,
+                    role: '队员',
+                    joinedAt: app.reviewedAt || new Date().toISOString(),
+                  },
+                ],
+              };
+            });
           }
           teamId = team?.id || teamId;
         }
@@ -295,17 +321,33 @@ export const useAppStore = create<AppState>()(
         if (state.teams.some((t) => t.postId === postId)) {
           return state.teams.find((t) => t.postId === postId) || null;
         }
-        const acceptedIds = state.applications
-          .filter((a) => a.postId === postId && a.status === 'accepted')
-          .map((a) => a.applicantId);
+        const acceptedApplications = state.applications.filter(
+          (a) => a.postId === postId && a.status === 'accepted'
+        );
+        const acceptedIds = acceptedApplications.map((a) => a.applicantId);
+
+        const now = new Date().toISOString();
+        const memberSources: Team['memberSources'] = [
+          { userId: post.authorId, role: '队长 / 发起人', joinedAt: now },
+          ...acceptedApplications.map((a) => ({
+            userId: a.applicantId,
+            fromApplication: a.id,
+            role: '队员',
+            joinedAt: a.reviewedAt || now,
+          })),
+        ];
+
         const team: Team = {
           id: uid('t'),
           postId,
           name: `${post.title.slice(0, 12)}小队`,
+          goal: post.description.slice(0, 200),
+          skillsRequired: post.skillsRequired,
           memberIds: [post.authorId, ...acceptedIds],
+          memberSources,
           leaderId: post.authorId,
           status: 'active',
-          createdAt: new Date().toISOString(),
+          createdAt: now,
         };
         set({
           teams: [team, ...state.teams],

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Plus,
   ChevronLeft,
@@ -11,14 +11,21 @@ import {
   ClipboardList,
   Flag,
   Crown,
+  ChevronDown,
+  ChevronUp,
+  Target,
+  Sparkles,
+  UserPlus,
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import SceneBadge from '../components/SceneBadge';
 import UserAvatar from '../components/UserAvatar';
+import SkillTag from '../components/SkillTag';
 import Modal from '../components/Modal';
 import EmptyState from '../components/EmptyState';
 import { useAppStore } from '../store/useAppStore';
-import { cn, formatDate, relativeTime } from '../lib/utils';
+import { cn, formatDate, relativeTime, sceneColor } from '../lib/utils';
+import { SCENE_META } from '../../shared/types';
 import type { Task, Team, User } from '../../shared/types';
 
 type TaskStatus = 'todo' | 'doing' | 'done';
@@ -67,6 +74,8 @@ export default function TeamSpacePage() {
 
   const [showAddTask, setShowAddTask] = useState(false);
   const [showCompleteConfirm, setShowCompleteConfirm] = useState(false);
+  const [showTeamInfo, setShowTeamInfo] = useState(true);
+  const sceneMeta = post ? SCENE_META[post.scene] : null;
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskDesc, setNewTaskDesc] = useState('');
   const [newTaskStatus, setNewTaskStatus] = useState<TaskStatus>('todo');
@@ -245,6 +254,91 @@ export default function TeamSpacePage() {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* 小队信息展开区 */}
+        <div className="max-w-[1600px] mx-auto w-full px-4 sm:px-6">
+          <button
+            onClick={() => setShowTeamInfo(!showTeamInfo)}
+            className="w-full flex items-center justify-between py-3 text-sm text-slate-400 hover:text-slate-200 transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <span className="text-lg">📋</span>
+              小队基本信息
+            </span>
+            {showTeamInfo ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+
+          {showTeamInfo && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pb-4 animate-fade-in">
+              {/* 小队目标 */}
+              <div className="card p-5">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center', post ? sceneColor(post.scene).bg : 'bg-brand-500/10')}>
+                    <Target size={16} className={post ? sceneColor(post.scene).text : 'text-brand-400'} />
+                  </div>
+                  <h3 className="font-semibold text-white">🎯 小队目标</h3>
+                </div>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  {team.goal || post.description.slice(0, 200)}
+                </p>
+                <Link
+                  to={`/post/${post.id}`}
+                  className="mt-3 inline-flex items-center gap-1 text-xs text-brand-400 hover:text-brand-300 transition-colors"
+                >
+                  查看完整招募帖 →
+                </Link>
+              </div>
+
+              {/* 技能需求 */}
+              <div className="card p-5">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="bg-emerald-500/10 w-8 h-8 rounded-lg flex items-center justify-center">
+                    <Sparkles size={16} className="text-emerald-400" />
+                  </div>
+                  <h3 className="font-semibold text-white">✨ 需要技能</h3>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(team.skillsRequired?.length > 0 ? team.skillsRequired : post.skillsRequired).map((skill) => (
+                    <SkillTag key={skill} name={skill} size="sm" />
+                  ))}
+                </div>
+                <p className="mt-3 text-xs text-slate-500">
+                  从招募帖同步而来
+                </p>
+              </div>
+
+              {/* 成员来源 */}
+              <div className="card p-5">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="bg-sky-500/10 w-8 h-8 rounded-lg flex items-center justify-center">
+                    <UserPlus size={16} className="text-sky-400" />
+                  </div>
+                  <h3 className="font-semibold text-white">👥 成员来源</h3>
+                </div>
+                <div className="space-y-2 max-h-[120px] overflow-y-auto pr-1">
+                  {team.memberSources?.map((src) => {
+                    const user = users.find((u) => u.id === src.userId);
+                    if (!user) return null;
+                    return (
+                      <div key={src.userId} className="flex items-center gap-2 text-xs">
+                        <UserAvatar userId={src.userId} size="xs" />
+                        <div className="flex-1 min-w-0">
+                          <div className="text-slate-200 font-medium flex items-center gap-1">
+                            {user.nickname}
+                            {src.userId === team.leaderId && <Crown size={10} className="text-amber-400" />}
+                          </div>
+                          <div className="text-slate-500 truncate">
+                            {src.role || (src.fromApplication ? '申请加入' : '发起人')} · {relativeTime(src.joinedAt)}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-5 gap-5 p-4 overflow-hidden max-w-[1600px] mx-auto w-full">
